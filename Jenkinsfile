@@ -10,6 +10,8 @@ pipeline {
         // Force JDK 21 even if a global JAVA_HOME points to an older JDK
         JAVA_HOME = '/usr/lib/jvm/java-21-openjdk-amd64'
         PATH      = "/usr/lib/jvm/java-21-openjdk-amd64/bin:${env.PATH}"
+        AWS_REGION        = "us-east-1"
+        ECR_REGISTRY      = "175157388210.dkr.ecr.us-east-1.amazonaws.com"
 
         IMAGE_TAG         = "${BUILD_NUMBER}"           // Use build number as version
         BACKEND_IMAGE     = "bank-backend"
