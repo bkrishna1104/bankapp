@@ -22,7 +22,7 @@ spec:
             - containerPort: 8080
           env:
             - name: DB_HOST
-              value: <your-rds-endpoint>      # e.g. novabank-db.xxxxxxxxxxxx.us-east-1.rds.amazonaws.com
+              value: novabank-db.c0bc86agutje.us-east-1.rds.amazonaws.com
             - name: DB_NAME
               valueFrom: { secretKeyRef: { name: db-secret, key: POSTGRES_DB } }
             - name: DB_USER
