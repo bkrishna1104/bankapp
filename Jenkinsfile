@@ -10,6 +10,12 @@ pipeline {
         // Force JDK 21 even if a global JAVA_HOME points to an older JDK
         JAVA_HOME = '/usr/lib/jvm/java-21-openjdk-amd64'
         PATH      = "/usr/lib/jvm/java-21-openjdk-amd64/bin:${env.PATH}"
+
+        IMAGE_TAG         = "${BUILD_NUMBER}"           // Use build number as version
+        BACKEND_IMAGE     = "bank-backend"
+        FRONTEND_IMAGE    = "bank-frontend"
+        BACKEND_FULL      = "${ECR_REGISTRY}/${BACKEND_IMAGE}:${IMAGE_TAG}"
+        FRONTEND_FULL     = "${ECR_REGISTRY}/${FRONTEND_IMAGE}:${IMAGE_TAG}"
     }
 
     stages {
@@ -105,5 +111,27 @@ pipeline {
                 }
             }
         }
+        stage('Docker Build') {
+            steps {
+                echo "Docker Build Started"
+                sh '''
+                    docker build --pull -t ${BACKEND_IMAGE}:${IMAGE_TAG}  backend
+                    docker build --pull -t ${FRONTEND_IMAGE}:${IMAGE_TAG} frontend
+                '''
+            }
+        }
+      stage('Image Scan By Trivy') {
+            // Fails the build only on CRITICAL vulnerabilities that have a fix available
+            steps {
+                echo "Trivy Image Scan Started"
+                sh '''
+                    for IMAGE in ${BACKEND_IMAGE}:${IMAGE_TAG} ${FRONTEND_IMAGE}:${IMAGE_TAG}; do
+                        trivy image --no-progress --severity HIGH,CRITICAL --exit-code 0 $IMAGE
+                        trivy image --no-progress --severity CRITICAL --ignore-unfixed --exit-code 1 $IMAGE
+                    done
+                '''
+            }
+        }
+
     }
 }
