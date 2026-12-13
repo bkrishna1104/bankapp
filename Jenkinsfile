@@ -83,8 +83,8 @@ pipeline {
                 withSonarQubeEnv('sonarserver') { // Name configured in Jenkins System Config
                     sh '''
                         $SCANNER_HOME/bin/sonar-scanner \
-                            -Dsonar.organization=bkrrajmali \
-                            -Dsonar.projectKey=bkrrajmali_novabank \
+                            -Dsonar.organization=bkrishna110 \
+                            -Dsonar.projectKey=bkrishna110_novabank \
                             -Dsonar.projectName=novabank \
                             -Dsonar.sources=backend/src/main/java,frontend/server.js,frontend/public \
                             -Dsonar.tests=backend/src/test/java \
