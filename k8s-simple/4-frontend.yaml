@@ -1,0 +1,38 @@
+# Node.js web UI + public load balancer
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: bank
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+        - name: frontend
+          image: 175157388210.dkr.ecr.us-east-1.amazonaws.com/bank-frontend:latest  # Jenkins replaces this with the build's image
+          ports:
+            - containerPort: 3000
+          env:
+            - name: BACKEND_URL
+              value: http://backend:8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: bank
+spec:
+  type: LoadBalancer
+  selector:
+    app: frontend
+  ports:
+    - port: 80
+      targetPort: 3000

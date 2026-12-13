@@ -1,0 +1,11 @@
+# NovaBank uses Amazon RDS for PostgreSQL.
+# This file only holds the database login; the database itself runs in RDS.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db-secret
+  namespace: bank
+stringData:
+  POSTGRES_DB: bank
+  POSTGRES_USER: bank
+  POSTGRES_PASSWORD: <your-rds-master-password>

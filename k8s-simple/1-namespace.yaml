@@ -1,0 +1,5 @@
+# A separate space in the cluster for NovaBank
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bank
