@@ -2,16 +2,14 @@ pipeline {
     agent any
 
     tools {
-        maven 'maven' // Ensure the Maven installation name matches the one configured in Jenkins
-        jdk   'jdk21' // Ensure the JDK installation name matches the one configured in Jenkins
+        maven 'maven'
+        jdk 'jdk21'
     }
 
     environment {
-        AWS_REGION        = "us-east-1"
-        AWS_ACCOUNT_ID    = "175157388210"
-        ECR_REGISTRY      = "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
-        EKS_CLUSTER       = "demoeks"
-        K8S_NAMESPACE     = "bank"
+        // Force JDK 21 even if a global JAVA_HOME points to an older JDK
+        JAVA_HOME = '/usr/lib/jvm/java-21-openjdk-amd64'
+        PATH      = "/usr/lib/jvm/java-21-openjdk-amd64/bin:${env.PATH}"
 
         IMAGE_TAG         = "${BUILD_NUMBER}"           // Use build number as version
         BACKEND_IMAGE     = "bank-backend"
@@ -20,16 +18,21 @@ pipeline {
         FRONTEND_FULL     = "${ECR_REGISTRY}/${FRONTEND_IMAGE}:${IMAGE_TAG}"
     }
 
-    options {
-        timeout(time: 40, unit: 'MINUTES')
-        buildDiscarder(logRotator(numToKeepStr: '10'))
-    }
-
     stages {
-
-        stage('Checkout From Git') {
+        stage('CheckOut from Git') {
             steps {
-                git branch: 'prod', url: 'https://github.com/bkrrajmali/novabank.git'
+                git branch: 'prod', url: 'https://github.com/bkrishna1104/bankapp.git'
+            }
+        }
+
+        stage('Verify Java & Maven') {
+            steps {
+                sh '''
+                    echo "NODE: $NODE_NAME"
+                    echo "JAVA_HOME: $JAVA_HOME"
+                    java -version
+                    mvn -v
+                '''
             }
         }
 
@@ -51,14 +54,14 @@ pipeline {
             }
             post {
                 always {
-                    junit allowEmptyResults: true, testResults: 'backend/target/surefire-reports/*.xml'
+                    junit allowEmptyResults: true, testResults: '**/target/surefire-reports/*.xml'
                 }
             }
         }
 
         stage('Frontend Test') {
             steps {
-                echo "This is Frontend (Node.js) Test Stage"
+                echo "This is Frontend NODEJS Test Stage"
                 dir('frontend') {
                     sh 'npm install'
                     sh 'npm test'
@@ -79,23 +82,22 @@ pipeline {
         }
 
         stage('Sonar Analysis and Quality Gate') {
-            // Waits for the SonarQube Cloud quality gate and fails the build if it fails (no webhook needed)
             environment {
-                SCANNER_HOME = tool 'Sonar-scanner'
+                SCANNER_HOME = tool 'sonarscanner'
             }
             steps {
-                withSonarQubeEnv('sonarserver') {
+                withSonarQubeEnv('sonarserver') { // Name configured in Jenkins System Config
                     sh '''
                         $SCANNER_HOME/bin/sonar-scanner \
-                        -Dsonar.organization=bkrrajmali \
-                        -Dsonar.projectName=NovaBank \
-                        -Dsonar.projectKey=bkrrajmali_novabank \
-                        -Dsonar.sources=backend/src/main/java,frontend/server.js,frontend/public \
-                        -Dsonar.tests=backend/src/test/java \
-                        -Dsonar.java.binaries=backend/target/classes \
-                        -Dsonar.exclusions=**/node_modules/**,**/trivy-*.txt \
-                        -Dsonar.qualitygate.wait=true \
-                        -Dsonar.qualitygate.timeout=300
+                            -Dsonar.organization=bkrishna11 \
+                            -Dsonar.projectKey=bkrishna11_novabank \
+                            -Dsonar.projectName=novabank \
+                            -Dsonar.sources=backend/src/main/java,frontend/server.js,frontend/public \
+                            -Dsonar.tests=backend/src/test/java \
+                            -Dsonar.java.binaries=backend/target/classes \
+                            -Dsonar.exclusions=**/node_modules/**,**/trivy-*.txt \
+                            -Dsonar.qualitygate.wait=true \
+                            -Dsonar.qualitygate.timeout=60
                     '''
                 }
             }
@@ -103,13 +105,12 @@ pipeline {
 
         stage('Maven Package') {
             steps {
-                echo "Maven Package Started"
+                echo "This is Maven Package Stage"
                 dir('backend') {
                     sh 'mvn -B package -DskipTests'
                 }
             }
         }
-
         stage('Docker Build') {
             steps {
                 echo "Docker Build Started"
@@ -119,8 +120,7 @@ pipeline {
                 '''
             }
         }
-
-        stage('Image Scan By Trivy') {
+      stage('Image Scan By Trivy') {
             // Fails the build only on CRITICAL vulnerabilities that have a fix available
             steps {
                 echo "Trivy Image Scan Started"
@@ -164,13 +164,17 @@ pipeline {
         }
 
         stage('Kubernetes Deployment') {
+            environment {
+                EKS_CLUSTER   = "demoeks"
+                K8S_NAMESPACE = "bank"
+            }
             steps {
                 withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', credentialsId: 'aws-creds']]) {
                     script {
                         echo "AWS Login to EKS Started"
                         sh 'aws eks update-kubeconfig --region $AWS_REGION --name $EKS_CLUSTER'
 
-                        echo "Database: namespace, secret, disk and PostgreSQL (safe to re-apply)"
+                        echo "Namespace and database (safe to re-apply)"
                         sh '''
                             kubectl apply -f k8s-simple/1-namespace.yaml
                             kubectl apply -f k8s-simple/2-database.yaml
@@ -183,13 +187,13 @@ pipeline {
                         ]
                         for (app in apps) {
                             def output = sh(
-                                script: "kubectl get deployment ${app.name} -n ${K8S_NAMESPACE} --ignore-not-found",
+                                script: "kubectl get deployment ${app.name} -n ${env.K8S_NAMESPACE} --ignore-not-found",
                                 returnStdout: true
                             ).trim()
 
                             if (output != "") {
-                                echo "Deployment ${app.name} exists. Performing rolling update with new image: ${IMAGE_TAG}"
-                                sh "kubectl set image deployment/${app.name} ${app.name}=${app.image} -n ${K8S_NAMESPACE}"
+                                echo "Deployment ${app.name} exists. Performing rolling update with new image: ${env.IMAGE_TAG}"
+                                sh "kubectl set image deployment/${app.name} ${app.name}=${app.image} -n ${env.K8S_NAMESPACE}"
                             } else {
                                 echo "Deployment ${app.name} not found. Creating it from ${app.file}"
                                 sh """
@@ -213,21 +217,7 @@ pipeline {
                 }
             }
         }
-    }
 
-    post {
-        always {
-            // Free disk space on the Jenkins server
-            sh '''
-                docker rmi ${BACKEND_IMAGE}:${IMAGE_TAG} ${FRONTEND_IMAGE}:${IMAGE_TAG} \
-                           ${BACKEND_FULL} ${FRONTEND_FULL} 2>/dev/null || true
-            '''
-        }
-        success {
-            echo "NovaBank build ${IMAGE_TAG} deployed to EKS"
-        }
-        failure {
-            echo "Pipeline failed - check the stage logs above"
-        }
+
     }
 }
