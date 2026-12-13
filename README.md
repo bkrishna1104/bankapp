@@ -77,10 +77,6 @@ kubectl -n bank get pods,svc
 kubectl -n bank logs deploy/backend | grep -i migrat     # "Successfully applied 2 migrations"
 ```
 
-## Using the in-cluster database instead of RDS
-
-Copy both files from `k8s-incluster-db/` over the ones in `k8s-simple/`. This needs the EBS CSI driver add-on on the cluster.
-
 ## Clean up
 
 ```bash
